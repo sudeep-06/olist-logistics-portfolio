@@ -1,0 +1,30 @@
+OLIST DATA AUDIT
+================
+Files audited: 9
+Orders: 99,441
+Order items: 112,650
+Customers: 99,441 (unique buyers: 96,096)
+Products: 32,951
+Sellers: 3,095
+Payments: 103,886
+Reviews: 99,224
+Geolocation rows: 1,000,163 (ZIP prefixes: 19,015)
+Categories with translation: 71
+
+Orders delivered late vs estimate: 7,827
+
+KEY CHECKS
+[PASS] orders.order_id unique: 99,441 unique / 99,441 rows
+[PASS] customers.customer_id unique: 99,441 unique / 99,441 rows
+[PASS] products.product_id unique: 32,951 unique / 32,951 rows
+[PASS] sellers.seller_id unique: 3,095 unique / 3,095 rows
+[FAIL] reviews.review_id unique: 98,410 unique / 99,224 rows
+[PASS] orders -> customers: Unmatched customer refs: 0
+[PASS] items -> orders: Unmatched order refs: 0
+[PASS] items -> products: Unmatched product refs: 0
+[PASS] items -> sellers: Unmatched seller refs: 0
+[PASS] payments -> orders: Unmatched order refs: 0
+[PASS] reviews -> orders: Unmatched order refs: 0
+[FAIL] named product categories have a translation: Named products without translation: 13; products with no category name: 610
+[PASS] repeat buyers exist (expected, not an error): 96,096 unique buyers across 99,441 order-level customer records
+[PASS] every order with items has a customer: Orders referenced by items resolve to a customer row

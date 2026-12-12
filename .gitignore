@@ -1,0 +1,35 @@
+# Environment
+.venv/
+venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Raw and processed data
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Local reports and exports: keep figures and written reports for the README
+reports/*
+!reports/.gitkeep
+!reports/figures/
+!reports/figures/**
+!reports/*.md
+!reports/*.txt
+
+.DS_Store
+*.pyc
+
+# Models: small joblib files are tracked (dashboard loads them verified)
+# (kept)
+.env
+.env.*
+!.env.example
+secrets.toml
+.streamlit/secrets.toml
+
+models/*.joblib
+!models/*.joblib
+reports/model_results.json
+reports/calibration_table.csv
