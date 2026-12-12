@@ -163,7 +163,7 @@ def main() -> None:
             c3.metric("Late rate", f"{overall_late * 100:.2f}%")
             c4.metric("Mean freight (BRL)", f"{mean_freight:.2f}")
             st.line_chart(monthly.set_index("purchase_month")[["orders"]])
-            st.dataframe(monthly, use_container_width=True)
+            st.dataframe(monthly, width="stretch")
 
     elif page == "Delivery prediction":
         st.subheader("Predict ETA and late risk for one order")
@@ -219,7 +219,7 @@ def main() -> None:
                 ranked = rec.recommend(base, cand, eta_model, late_model, features,
                                        weights={"eta_days": eta_weight, "late_prob": late_weight,
                                                 "freight_brl": freight_weight}, top_n=10)
-                st.dataframe(ranked, use_container_width=True)
+                st.dataframe(ranked, width="stretch")
 
     else:  # Model report
         st.subheader("Model report (chronological 70/15/15 split)")
