@@ -205,3 +205,33 @@ python -m pytest tests/ -q
 ```
 
 See `SECURITY.md` for the full threat model.
+
+## 13. Deploy to Streamlit Community Cloud (with password gate)
+
+The app is ready for Streamlit Community Cloud. It reads only small
+tracked files, so no data upload is needed.
+
+1. Open <https://share.streamlit.io> and sign in with GitHub account `sudeep-06`.
+2. Click **New app**. Set:
+   - Repository: `sudeep-06/olist-logistics-portfolio`
+   - Branch: `main`
+   - Main file path: `app.py`
+3. Click **Advanced settings**. Set Python version to **3.11**.
+4. Click **Deploy**. Wait for the first build to finish.
+5. Open the app menu (top-right) → **Settings** → **Secrets**. Paste:
+
+   ```toml
+   DASHBOARD_PASSWORD = "your-strong-password-here"
+   ```
+
+   Replace the value with a long random password. Never commit this
+   value to git. Save and reboot the app if asked.
+6. Share the app URL only with people who know the password.
+
+Verify: opening the URL shows a password box and no dashboard data.
+A wrong password shows "Wrong password." The correct password opens
+all four pages.
+
+Security note: this is one shared password, not per-user accounts.
+Anyone with the password can view the dashboard. The app stays
+read-only, so a viewer cannot change data, files, or models.
