@@ -1,7 +1,7 @@
 pandas>=2.0,<3.0
 numpy>=1.24
 pyarrow>=14.0
-scikit-learn>=1.4
-xgboost>=2.0
+scikit-learn>=1.4,<1.7
+xgboost>=2.0,<3.0
 streamlit>=1.35
 joblib>=1.3
