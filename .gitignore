@@ -7,6 +7,7 @@ __pycache__/
 # Raw and processed data
 data/raw/*
 data/processed/*
+!data/dashboard_snapshot.json
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 
@@ -17,6 +18,10 @@ reports/*
 !reports/figures/**
 !reports/*.md
 !reports/*.txt
+!reports/model_results.json
+!reports/calibration_table.csv
+!reports/dashboard_monthly.csv
+!reports/dashboard_sellers.csv
 
 .DS_Store
 *.pyc
@@ -29,7 +34,3 @@ reports/*
 secrets.toml
 .streamlit/secrets.toml
 
-models/*.joblib
-!models/*.joblib
-reports/model_results.json
-reports/calibration_table.csv

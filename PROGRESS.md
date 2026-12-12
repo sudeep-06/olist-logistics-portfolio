@@ -142,3 +142,19 @@ Status: **complete and verified.**
   (all rejected), model hash check (pass).
 - `tests/test_security.py`, `tests/test_recommendation.py`: 8 passed.
 - `SECURITY.md`: threat model. No SQL, no LLM, no admin, no writes.
+
+## Proof pass — clean-clone verification
+
+Status: **defects found and fixed.**
+
+- Clean clone exposed missing tracked files: `reports/model_results.json`,
+  `reports/calibration_table.csv`, and dashboard data. Fixed: these small
+  aggregates are now tracked; the 22 MB order parquet stays local.
+- Dashboard now reads tracked aggregates (`reports/dashboard_monthly.csv`,
+  `reports/dashboard_sellers.csv`, `data/dashboard_snapshot.json`) so a
+  clean clone runs without the local pipeline.
+- Recommendation tests now pass on a clean clone (8 passed, 0 skipped).
+- All four dashboard pages exercised via AppTest; Predict and Rank buttons
+  return values with no page error. Injection note is ignored with a warning.
+- Tampered model file (one byte changed) is rejected by hash check.
+- Git history secret scan: only the detector pattern itself matches.

@@ -5,10 +5,16 @@ commands, no LLM call. Every input is validated (allow-lists, numeric bounds,
 length caps) in ``src/security.py`` before it touches a model. Model files
 load only after a SHA-256 check against ``models/model_manifest.json``.
 An optional password (env ``DASHBOARD_PASSWORD``) can gate the whole app.
+
+Data: the app reads small tracked aggregates in ``reports/`` plus
+``data/dashboard_snapshot.json`` (built from the real Olist data by
+``src/data_processing.py`` output). The full 22 MB order-level parquet is
+only needed locally to rebuild them; it is not required to run the app.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -51,11 +57,25 @@ def require_access() -> None:
 
 
 @st.cache_data(show_spinner=False)
-def load_order_level() -> pd.DataFrame:
-    path = ROOT / "data" / "processed" / "order_level.parquet"
-    if not path.exists():
-        return pd.DataFrame()
-    return pd.read_parquet(path)
+def load_snapshot() -> dict:
+    """Load tracked aggregates. Falls back to safe empty defaults."""
+    snap = {"monthly": pd.DataFrame(), "sellers": pd.DataFrame(),
+            "medians": {"delivery_median": 10.2, "late_mean": 0.081, "freight_median": 17.18},
+            "customer_states": ["SP"], "seller_states": ["SP"], "categories": ["beleza_saude"]}
+    meta_path = ROOT / "data" / "dashboard_snapshot.json"
+    if meta_path.exists():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            snap.update(meta)
+        except Exception:  # noqa: BLE001 - never crash the page on bad meta
+            pass
+    monthly_path = ROOT / "reports" / "dashboard_monthly.csv"
+    if monthly_path.exists():
+        snap["monthly"] = pd.read_csv(monthly_path)
+    sellers_path = ROOT / "reports" / "dashboard_sellers.csv"
+    if sellers_path.exists():
+        snap["sellers"] = pd.read_csv(sellers_path)
+    return snap
 
 
 @st.cache_resource(show_spinner=False)
@@ -63,10 +83,47 @@ def load_models_cached():
     return rec.load_models()
 
 
-def validated_state(label: str, options_label: str, allowed: set[str], default: str) -> str:
-    choice = st.selectbox(label, sorted(allowed), index=sorted(allowed).index(default)
-                          if default in allowed else 0)
-    return security.validate_choice(choice, allowed, options_label)
+def validated_state(label: str, allowed: set[str], default: str, field: str) -> str:
+    ordered = sorted(allowed)
+    choice = st.selectbox(label, ordered, index=ordered.index(default) if default in ordered else 0)
+    return security.validate_choice(choice, allowed, field)
+
+
+def base_row(snap: dict, customer_state: str, seller_state: str, category: str,
+             item_value: float, freight: float, weight: float, distance: float,
+             estimated: float, payment: float) -> dict:
+    med = snap["medians"]
+    return {
+        "purchase_year": 2018, "purchase_month_num": 1, "purchase_dayofweek": 0,
+        "purchase_hour": 12, "is_weekend": 0, "is_november": 0,
+        "item_count": 1, "product_count": 1, "seller_count": 1,
+        "item_value": security.validate_number(item_value, "item_value"),
+        "freight_value": security.validate_number(freight, "freight_value"),
+        "order_value": security.validate_number(item_value + freight, "order_value"),
+        "freight_ratio": security.validate_number(freight / max(item_value, 0.01), "freight_ratio"),
+        "total_weight_g": security.validate_number(weight, "total_weight_g"),
+        "max_weight_g": security.validate_number(weight, "max_weight_g"),
+        "total_volume_cm3": 1000.0,
+        "customer_state": customer_state, "seller_state": seller_state,
+        "same_state": int(customer_state == seller_state),
+        "distance_km": security.validate_number(distance, "distance_km"),
+        "main_category": category,
+        "payment_total": security.validate_number(payment, "payment_total"),
+        "payment_installments": 1, "payment_types": 1,
+        "payment_mode": "credit_card", "payment_max_installments": 1,
+        "has_credit_card": 1, "has_voucher": 0,
+        "estimated_days": security.validate_number(estimated, "estimated_days"),
+        "approval_hours": 2.0,
+        "seller_prior_orders": 100,
+        "seller_hist_delivery_mean": float(med["delivery_median"]),
+        "seller_hist_delivery_median": float(med["delivery_median"]),
+        "seller_hist_late_rate": float(med["late_mean"]),
+        "seller_hist_freight_mean": float(med["freight_median"]),
+        "customer_prior_orders": 0,
+        "global_prior_delivery_mean": float(med["delivery_median"]),
+        "global_prior_late_rate": float(med["late_mean"]),
+        "global_prior_orders": 1000,
+    }
 
 
 def main() -> None:
@@ -77,44 +134,42 @@ def main() -> None:
         "no writes. Recommendations rank real sellers by model prediction and "
         "are a simulation — Olist has no courier data."
     )
-
-    orders = load_order_level()
-    if orders.empty:
-        st.warning("Run `python src/data_processing.py` first to build the processed table.")
-        return
-
+    snap = load_snapshot()
     try:
         eta_model, late_model, manifest = load_models_cached()
-    except Exception as exc:  # noqa: BLE001 - show a safe message, never a traceback path
+        models_ok = True
+    except Exception as exc:  # noqa: BLE001 - safe message, no paths leaked
+        eta_model = late_model = manifest = None
+        models_ok = False
         st.error(f"Models are not available ({type(exc).__name__}). "
                  "Run `python src/train_models.py` first.")
-        return
-    features = manifest["feature_columns"]
+    features = manifest["feature_columns"] if models_ok else []
 
     page = st.sidebar.radio(
         "Page", ["Overview", "Delivery prediction", "Seller recommendation", "Model report"])
 
     if page == "Overview":
-        delivered = orders[orders["delivery_days"].notna()]
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Orders", f"{len(orders):,}")
-        c2.metric("Mean delivery (days)", f"{delivered['delivery_days'].mean():.2f}")
-        c3.metric("Late rate", f"{delivered['is_late'].mean() * 100:.2f}%")
-        c4.metric("Mean freight (BRL)", f"{orders['freight_value'].mean():.2f}")
-        monthly = (orders.groupby("purchase_month", observed=True)
-                   .agg(orders=("order_id", "size"), late_rate=("is_late", "mean"))
-                   .reset_index())
-        st.line_chart(monthly.set_index("purchase_month")[["orders"]])
-        st.dataframe(monthly, use_container_width=True)
+        monthly = snap["monthly"]
+        if monthly.empty:
+            st.info("No monthly aggregates found. Run the data pipeline first.")
+        else:
+            total_orders = int(monthly["orders"].sum())
+            overall_late = float((monthly["late_rate"] * monthly["orders"]).sum() / max(total_orders, 1))
+            mean_delivery = float((monthly["mean_delivery_days"] * monthly["orders"]).sum() / max(total_orders, 1))
+            mean_freight = float((monthly["mean_freight"] * monthly["orders"]).sum() / max(total_orders, 1))
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Orders", f"{total_orders:,}")
+            c2.metric("Mean delivery (days)", f"{mean_delivery:.2f}")
+            c3.metric("Late rate", f"{overall_late * 100:.2f}%")
+            c4.metric("Mean freight (BRL)", f"{mean_freight:.2f}")
+            st.line_chart(monthly.set_index("purchase_month")[["orders"]])
+            st.dataframe(monthly, use_container_width=True)
 
     elif page == "Delivery prediction":
         st.subheader("Predict ETA and late risk for one order")
-        states = set(orders["customer_state"].dropna().unique())
-        customer_state = validated_state("Customer state", "customer_state", states, "SP")
-        seller_states = set(orders["seller_state"].dropna().unique())
-        seller_state = validated_state("Seller state", "seller_state", seller_states, "SP")
-        categories = set(orders["main_category"].dropna().unique()) | {"other", "unknown"}
-        category = validated_state("Category", "main_category", categories, "beleza_saude")
+        customer_state = validated_state("Customer state", set(snap["customer_states"]), "SP", "customer_state")
+        seller_state = validated_state("Seller state", set(snap["seller_states"]), "SP", "seller_state")
+        category = validated_state("Category", set(snap["categories"]), "beleza_saude", "main_category")
         col1, col2, col3 = st.columns(3)
         item_value = col1.number_input("Item value (BRL)", min_value=0.01, max_value=1_000_000.0, value=100.0)
         freight = col2.number_input("Freight (BRL)", min_value=0.0, max_value=1_000_000.0, value=20.0)
@@ -127,39 +182,9 @@ def main() -> None:
             st.warning("Note ignored: it contains instruction-like text. "
                        "This dashboard takes no instructions from text input.")
             note = ""
-
-        if st.button("Predict"):
-            row = {
-                "purchase_year": 2018, "purchase_month_num": 1, "purchase_dayofweek": 0,
-                "purchase_hour": 12, "is_weekend": 0, "is_november": 0,
-                "item_count": 1, "product_count": 1, "seller_count": 1,
-                "item_value": security.validate_number(item_value, "item_value"),
-                "freight_value": security.validate_number(freight, "freight_value"),
-                "order_value": security.validate_number(item_value + freight, "order_value"),
-                "freight_ratio": security.validate_number(freight / max(item_value, 0.01), "freight_ratio"),
-                "total_weight_g": security.validate_number(weight, "total_weight_g"),
-                "max_weight_g": security.validate_number(weight, "max_weight_g"),
-                "total_volume_cm3": 1000.0,
-                "customer_state": customer_state, "seller_state": seller_state,
-                "same_state": int(customer_state == seller_state),
-                "distance_km": security.validate_number(distance, "distance_km"),
-                "main_category": category,
-                "payment_total": security.validate_number(payment, "payment_total"),
-                "payment_installments": 1, "payment_types": 1,
-                "payment_mode": "credit_card", "payment_max_installments": 1,
-                "has_credit_card": 1, "has_voucher": 0,
-                "estimated_days": security.validate_number(estimated, "estimated_days"),
-                "approval_hours": 2.0,
-                "seller_prior_orders": 100,
-                "seller_hist_delivery_mean": float(orders["delivery_days"].median()),
-                "seller_hist_delivery_median": float(orders["delivery_days"].median()),
-                "seller_hist_late_rate": float(orders["is_late"].mean()),
-                "seller_hist_freight_mean": float(orders["freight_value"].median()),
-                "customer_prior_orders": 0,
-                "global_prior_delivery_mean": float(orders["delivery_days"].median()),
-                "global_prior_late_rate": float(orders["is_late"].mean()),
-                "global_prior_orders": 1000,
-            }
+        if st.button("Predict") and models_ok:
+            row = base_row(snap, customer_state, seller_state, category,
+                           item_value, freight, weight, distance, estimated, payment)
             frame = pd.DataFrame([row])[features]
             eta_days = float(eta_model.predict(frame)[0])
             late_prob = float(late_model.predict_proba(frame)[0][1])
@@ -170,8 +195,7 @@ def main() -> None:
 
     elif page == "Seller recommendation":
         st.subheader("Ranked real sellers for a fixed order (simulation)")
-        states = set(orders["customer_state"].dropna().unique())
-        customer_state = validated_state("Customer state", "customer_state", states, "SP")
+        customer_state = validated_state("Customer state", set(snap["customer_states"]), "SP", "customer_state")
         item_value = st.number_input("Item value (BRL)", min_value=0.01, max_value=1_000_000.0, value=100.0)
         weight = st.number_input("Weight (g)", min_value=0.0, max_value=10_000_000.0, value=1000.0)
         estimated = st.number_input("Estimated days", min_value=0.0, max_value=365.0, value=10.0)
@@ -179,38 +203,38 @@ def main() -> None:
         eta_weight = st.slider("ETA weight", 0.0, 5.0, 1.0)
         late_weight = st.slider("Late-risk weight", 0.0, 50.0, 10.0)
         freight_weight = st.slider("Freight weight", 0.0, 0.1, 0.01)
-        if st.button("Rank sellers"):
-            sellers = rec.candidate_sellers(orders)
-            base = {
-                "purchase_year": 2018, "purchase_month_num": 1, "purchase_dayofweek": 0,
-                "purchase_hour": 12, "is_weekend": 0, "is_november": 0,
-                "item_count": 1, "product_count": 1, "seller_count": 1,
-                "item_value": float(item_value), "freight_value": float(orders["freight_value"].median()),
-                "order_value": float(item_value), "freight_ratio": 0.2,
-                "total_weight_g": float(weight), "max_weight_g": float(weight),
-                "total_volume_cm3": 1000.0,
-                "customer_state": customer_state, "seller_state": "SP", "same_state": 0,
-                "distance_km": 500.0, "main_category": "beleza_saude",
-                "payment_total": float(payment), "payment_installments": 1,
-                "payment_types": 1, "payment_mode": "credit_card",
-                "payment_max_installments": 1, "has_credit_card": 1, "has_voucher": 0,
-                "estimated_days": float(estimated), "approval_hours": 2.0,
-                "seller_prior_orders": 100, "seller_hist_delivery_mean": 10.0,
-                "seller_hist_delivery_median": 10.0, "seller_hist_late_rate": 0.08,
-                "seller_hist_freight_mean": 20.0, "customer_prior_orders": 0,
-                "global_prior_delivery_mean": 10.0, "global_prior_late_rate": 0.08,
-                "global_prior_orders": 1000,
-            }
-            ranked = rec.recommend(base, sellers, eta_model, late_model, features,
-                                   weights={"eta_days": eta_weight, "late_prob": late_weight,
-                                            "freight_brl": freight_weight}, top_n=10)
-            st.dataframe(ranked, use_container_width=True)
+        if st.button("Rank sellers") and models_ok:
+            sellers = snap["sellers"]
+            if sellers.empty:
+                st.info("No seller candidates found. Run the data pipeline first.")
+            else:
+                # dashboard_sellers.csv already carries seller_hist_* columns
+                cand = sellers.copy()
+                for col in ["seller_hist_delivery_median", "seller_hist_late_rate", "seller_hist_freight_mean"]:
+                    if col in cand.columns:
+                        cand[col] = cand[col].fillna(cand["seller_hist_delivery_mean"])
+                base = base_row(snap, customer_state, "SP", "beleza_saude",
+                                item_value, float(snap["medians"]["freight_median"]),
+                                weight, 500.0, estimated, payment)
+                ranked = rec.recommend(base, cand, eta_model, late_model, features,
+                                       weights={"eta_days": eta_weight, "late_prob": late_weight,
+                                                "freight_brl": freight_weight}, top_n=10)
+                st.dataframe(ranked, use_container_width=True)
 
     else:  # Model report
         st.subheader("Model report (chronological 70/15/15 split)")
         results_path = ROOT / "reports" / "model_results.json"
         if results_path.exists():
-            st.json(pd.read_json(results_path, typ="series").to_dict())
+            results = json.loads(results_path.read_text(encoding="utf-8"))
+            eta = results.get("eta_regression", {})
+            late = results.get("late_classification", {})
+            st.markdown(f"**Best ETA model:** {eta.get('best_model', '?')} — test MAE "
+                        f"{eta.get('test', {}).get('mae', '?')} days, RMSE {eta.get('test', {}).get('rmse', '?')}")
+            st.markdown(f"**Best late-risk model:** {late.get('best_model', '?')} — test ROC-AUC "
+                        f"{late.get('test', {}).get('roc_auc', '?')}, F1 {late.get('test', {}).get('f1', '?')} "
+                        f"(validation threshold {late.get('test', {}).get('threshold_from_validation', '?')}). "
+                        "Late risk is only weakly predictable at purchase time.")
+            st.json(results)
         else:
             st.info("Run `python src/train_models.py` to produce the report.")
 

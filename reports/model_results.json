@@ -1,0 +1,91 @@
+{
+  "split": {
+    "train_orders": 69608,
+    "val_orders": 14916,
+    "test_orders": 14917,
+    "train_end": "2018-04-13 21:50:49",
+    "val_end": "2018-06-20 16:28:00",
+    "test_end": "2018-10-17 17:30:18"
+  },
+  "eta_regression": {
+    "median_baseline": {
+      "val_mae": 5.7179,
+      "val_rmse": 7.8269,
+      "seconds": 0.0
+    },
+    "linear_regression": {
+      "val_mae": 7.2317,
+      "val_rmse": 8.6547,
+      "seconds": 1.0
+    },
+    "random_forest": {
+      "val_mae": 6.3602,
+      "val_rmse": 8.5021,
+      "seconds": 195.9
+    },
+    "xgboost": {
+      "val_mae": 5.1816,
+      "val_rmse": 7.3565,
+      "seconds": 5.8
+    },
+    "best_model": "xgboost",
+    "test": {
+      "mae": 3.429,
+      "rmse": 5.1015,
+      "median_baseline_test_mae": 5.0965
+    }
+  },
+  "late_classification": {
+    "base_rate_baseline": {
+      "val_precision": 0.0536,
+      "val_recall": 1.0,
+      "val_f1": 0.1017,
+      "val_roc_auc": 0.5,
+      "val_pr_auc": 0.0536,
+      "val_ece": 0.0369,
+      "val_threshold": 0.03,
+      "seconds": 0.2
+    },
+    "logistic_regression": {
+      "val_precision": 0.1884,
+      "val_recall": 0.4046,
+      "val_f1": 0.2571,
+      "val_roc_auc": 0.7735,
+      "val_pr_auc": 0.16,
+      "val_ece": 0.1444,
+      "val_threshold": 0.36,
+      "seconds": 1.5
+    },
+    "random_forest": {
+      "val_precision": 0.1504,
+      "val_recall": 0.3346,
+      "val_f1": 0.2075,
+      "val_roc_auc": 0.703,
+      "val_pr_auc": 0.1277,
+      "val_ece": 0.0925,
+      "val_threshold": 0.23,
+      "seconds": 18.4
+    },
+    "xgboost": {
+      "val_precision": 0.1646,
+      "val_recall": 0.4517,
+      "val_f1": 0.2413,
+      "val_roc_auc": 0.7401,
+      "val_pr_auc": 0.1506,
+      "val_ece": 0.0157,
+      "val_threshold": 0.12,
+      "seconds": 6.0
+    },
+    "best_model": "logistic_regression",
+    "test": {
+      "precision": 0.2222,
+      "recall": 0.0251,
+      "f1": 0.0451,
+      "roc_auc": 0.6762,
+      "pr_auc": 0.1152,
+      "ece": 0.017,
+      "late_rate_test": 0.0657,
+      "threshold_from_validation": 0.36
+    }
+  }
+}

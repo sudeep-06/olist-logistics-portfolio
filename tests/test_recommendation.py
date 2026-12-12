@@ -15,11 +15,15 @@ def models():
 
 
 @pytest.fixture(scope="module")
-def orders():
-    path = Path(__file__).resolve().parents[1] / "data" / "processed" / "order_level.parquet"
-    if not path.exists():
-        pytest.skip("processed data not built")
-    return pd.read_parquet(path)
+def sellers():
+    """Tracked seller snapshot so tests pass on a clean clone (no parquet)."""
+    root = Path(__file__).resolve().parents[1]
+    tracked = root / "reports" / "dashboard_sellers.csv"
+    if tracked.exists():
+        return pd.read_csv(tracked)  # keeps 'orders' column used by build_scenario
+    full = root / "data" / "processed" / "order_level.parquet"
+    orders = pd.read_parquet(full)
+    return rec.candidate_sellers(orders, min_orders=100)
 
 
 def base_order():
@@ -41,20 +45,23 @@ def base_order():
     }
 
 
-def test_recommendation_returns_ranked_sellers(models, orders):
+def _candidates(frame):
+    # build_scenario reads seller['orders']; keep that name intact.
+    return frame.copy()
+
+
+def test_recommendation_returns_ranked_sellers(models, sellers):
     eta, late, manifest = models
-    sellers = rec.candidate_sellers(orders.head(5000), min_orders=5)
-    ranked = rec.recommend(base_order(), sellers, eta, late,
+    ranked = rec.recommend(base_order(), _candidates(sellers), eta, late,
                            manifest["feature_columns"], top_n=3)
     assert len(ranked) == 3
     assert ranked["score"].is_monotonic_increasing
     assert ranked["predicted_late_probability"].between(0, 1).all()
 
 
-def test_recommendation_rejects_bad_number(models, orders):
+def test_recommendation_rejects_bad_number(models, sellers):
     eta, late, manifest = models
-    sellers = rec.candidate_sellers(orders.head(5000), min_orders=5)
     bad = base_order()
     bad["item_value"] = "1; DROP TABLE orders"
     with pytest.raises(ValueError):
-        rec.recommend(bad, sellers, eta, late, manifest["feature_columns"])
+        rec.recommend(bad, _candidates(sellers), eta, late, manifest["feature_columns"])
