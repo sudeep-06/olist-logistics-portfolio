@@ -166,10 +166,14 @@ Best model chosen on validation, refit on train+validation, tested once.
 | ETA (`delivery_days`) | XGBoost | MAE 3.43 days, RMSE 5.10 (median baseline MAE 5.10) |
 | Late (`is_late`) | Logistic Regression | ROC-AUC 0.68, PR-AUC 0.12 at validation threshold 0.36; precision 0.22 / recall 0.03 on test |
 
-Late delivery is hard to predict at purchase time from these features:
-at the 0.5 cut almost nothing is flagged, and the validation-tuned cut
-still yields low test recall because the last period has a lower late
-rate (6.6%). Full tables: `reports/model_results.json`,
+Late delivery is hard to predict at purchase time from these features.
+Class-weighted variants, HistGradientBoosting, and leak-safe derived
+features were tried; none beat plain logistic regression on validation
+F1 (0.257). A PR-AUC-selection experiment was reverted after it proved
+worse on test (PR-AUC 0.082 vs 0.115). The main cause is score drift:
+late rates fall 9.1% (train) to 5.4% (validation) to 6.6% (test), and the
+validation cut (0.36) flags only 0.7% of test orders, so test recall is
+0.025. Full tables: `reports/model_results.json`,
 `reports/calibration_table.csv`.
 
 ```bash

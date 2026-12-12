@@ -16,17 +16,17 @@
     "linear_regression": {
       "val_mae": 7.2317,
       "val_rmse": 8.6547,
-      "seconds": 1.0
+      "seconds": 0.8
     },
     "random_forest": {
       "val_mae": 6.3602,
       "val_rmse": 8.5021,
-      "seconds": 195.9
+      "seconds": 179.6
     },
     "xgboost": {
       "val_mae": 5.1816,
       "val_rmse": 7.3565,
-      "seconds": 5.8
+      "seconds": 5.4
     },
     "best_model": "xgboost",
     "test": {
@@ -44,6 +44,7 @@
       "val_pr_auc": 0.0536,
       "val_ece": 0.0369,
       "val_threshold": 0.03,
+      "val_flag_share": 1.0,
       "seconds": 0.2
     },
     "logistic_regression": {
@@ -54,7 +55,41 @@
       "val_pr_auc": 0.16,
       "val_ece": 0.1444,
       "val_threshold": 0.36,
-      "seconds": 1.5
+      "val_flag_share": 0.115,
+      "seconds": 2.0
+    },
+    "logistic_balanced_derived": {
+      "val_precision": 0.1926,
+      "val_recall": 0.3753,
+      "val_f1": 0.2545,
+      "val_roc_auc": 0.7742,
+      "val_pr_auc": 0.1594,
+      "val_ece": 0.5808,
+      "val_threshold": 0.85,
+      "val_flag_share": 0.1044,
+      "seconds": 3.7
+    },
+    "hist_gradient_boosting": {
+      "val_precision": 0.1706,
+      "val_recall": 0.3651,
+      "val_f1": 0.2326,
+      "val_roc_auc": 0.7236,
+      "val_pr_auc": 0.153,
+      "val_ece": 0.0262,
+      "val_threshold": 0.17,
+      "val_flag_share": 0.1146,
+      "seconds": 5.1
+    },
+    "hist_gradient_boosting_balanced": {
+      "val_precision": 0.208,
+      "val_recall": 0.3117,
+      "val_f1": 0.2495,
+      "val_roc_auc": 0.7317,
+      "val_pr_auc": 0.1601,
+      "val_ece": 0.2301,
+      "val_threshold": 0.61,
+      "val_flag_share": 0.0803,
+      "seconds": 6.1
     },
     "random_forest": {
       "val_precision": 0.1504,
@@ -64,7 +99,8 @@
       "val_pr_auc": 0.1277,
       "val_ece": 0.0925,
       "val_threshold": 0.23,
-      "seconds": 18.4
+      "val_flag_share": 0.1192,
+      "seconds": 21.3
     },
     "xgboost": {
       "val_precision": 0.1646,
@@ -74,7 +110,19 @@
       "val_pr_auc": 0.1506,
       "val_ece": 0.0157,
       "val_threshold": 0.12,
-      "seconds": 6.0
+      "val_flag_share": 0.147,
+      "seconds": 7.6
+    },
+    "xgboost_weighted_derived": {
+      "val_precision": 0.2083,
+      "val_recall": 0.3066,
+      "val_f1": 0.2481,
+      "val_roc_auc": 0.7366,
+      "val_pr_auc": 0.1658,
+      "val_ece": 0.0972,
+      "val_threshold": 0.46,
+      "val_flag_share": 0.0788,
+      "seconds": 6.9
     },
     "best_model": "logistic_regression",
     "test": {
@@ -85,7 +133,10 @@
       "pr_auc": 0.1152,
       "ece": 0.017,
       "late_rate_test": 0.0657,
-      "threshold_from_validation": 0.36
-    }
+      "flag_share_test": 0.0074,
+      "threshold_from_validation": 0.36,
+      "scale_pos_weight": 10.05
+    },
+    "method_note": "Selection by validation F1 (unchanged protocol). Variants tried: class-weighted logistic/XGBoost/HistGradientBoosting and leak-safe derived features inside the pipeline. None beat plain logistic regression on validation F1; a PR-AUC-selection experiment was reverted after it proved worse on test. Test weakness is mainly score drift: late rates fall 9.1% (train) -> 5.4% (validation) -> 6.6% (test) and the validation cut flags far fewer test orders."
   }
 }

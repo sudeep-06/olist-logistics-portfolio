@@ -158,3 +158,20 @@ Status: **defects found and fixed.**
   return values with no page error. Injection note is ignored with a warning.
 - Tampered model file (one byte changed) is rejected by hash check.
 - Git history secret scan: only the detector pattern itself matches.
+
+### Late-model improvement attempt (honest result)
+
+- Tried: class-weighted logistic regression, XGBoost with
+  `scale_pos_weight` 10.05, HistGradientBoosting (plain and balanced),
+  and leak-safe derived features inside the pipeline (distance x
+  not-same-state, estimate minus seller history, log distance/value,
+  seller-vs-global gaps, history flag, weight per item).
+- Best validation F1 stays plain logistic regression (0.2571).
+  Balanced variants: 0.2545 / 0.2495 / 0.2481. None shipped.
+- A PR-AUC selection + flag-share floor experiment chose
+  `xgboost_weighted_derived`; test PR-AUC fell to 0.082 (vs 0.115).
+  Reverted. The shipped late model is unchanged in behavior.
+- Root cause is score drift, not the cut alone: late rates are
+  9.1% train, 5.4% validation, 6.6% test. The validation cut 0.36
+  flags 11.5% of validation orders but only 0.7% of test orders.
+  Test recall 0.025 is reported as-is.
